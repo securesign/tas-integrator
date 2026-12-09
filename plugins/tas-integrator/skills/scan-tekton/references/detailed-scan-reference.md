@@ -156,46 +156,18 @@ in Step 4:
 
 #### 5b — From Kubernetes / OpenShift
 
-Before asking the user for a namespace, if `kubectl` is available, inspect the
-active Kubernetes context namespace read-only. If it is unset, use the
-`trusted-artifact-signer` namespace. If TAS resources are found there, use
-that namespace. If not, ask: "Is TAS deployed in a Kubernetes/OpenShift
-namespace? If so, which one?" Use a user-provided namespace when supplied. If
-no namespace is available, skip this source.
-
-With a selected namespace, extract endpoints from individual component CRD
-status fields:
-
-```bash
-REKOR_URL=$(kubectl get rekor -n {{namespace}} \
-  -o jsonpath='{.items[0].status.url}')
-FULCIO_URL=$(kubectl get fulcio -n {{namespace}} \
-  -o jsonpath='{.items[0].status.url}')
-TUF_URL=$(kubectl get tuf -n {{namespace}} \
-  -o jsonpath='{.items[0].status.url}')
-TSA_URL=$(kubectl get timestampauthority -n {{namespace}} \
-  -o jsonpath='{.items[0].status.url}')
-# Append /api/v1/timestamp if not already present (for older operator versions)
-[[ -n "$TSA_URL" && "$TSA_URL" != */api/v1/timestamp ]] && TSA_URL="${TSA_URL}/api/v1/timestamp"
-```
+Follow the K8s/OpenShift CRD discovery procedure in
+[shared/knowledge-base/endpoint-discovery.md](../../../shared/knowledge-base/endpoint-discovery.md).
 
 #### 5c — From RHEL Configuration
 
-If the Tekton runner host is RHEL-based, check for the `/etc/rhtas/` directory
-to detect an Ansible-deployed TAS instance.
+Follow the RHEL configuration check in
+[shared/knowledge-base/endpoint-discovery.md](../../../shared/knowledge-base/endpoint-discovery.md).
 
 #### 5d — Endpoint Health Checks
 
-Run a health check for every discovered endpoint:
-
-| Component | Health Check | Expected |
-|-----------|-------------|----------|
-| Fulcio | `GET {{fulcio_url}}/healthz` | HTTP 200 |
-| Rekor | `GET {{rekor_url}}/api/v1/log` | HTTP 200 |
-| TSA | `GET {{tsa_url}}/certchain` | HTTP 200 |
-| TUF | `GET {{tuf_url}}/root.json` | HTTP 200 |
-
-Store pass/fail for each endpoint check.
+Run the endpoint health checks defined in
+[shared/knowledge-base/endpoint-discovery.md](../../../shared/knowledge-base/endpoint-discovery.md).
 
 #### 5e — OIDC Provider Type Detection
 
@@ -255,26 +227,10 @@ Mark rules as `skip` when the required data source is unavailable (e.g., no
 
 ### Step 7 — Compute Confidence Scores
 
-Compute confidence scores using the weights from
-[shared/knowledge-base/gap-detection-rules.md](../../../shared/knowledge-base/gap-detection-rules.md):
-
-| Score | Weight | Calculation |
-|-------|--------|-------------|
-| Detection | 40% | Passed INFRA + OIDC rules / total INFRA + OIDC rules |
-| Compatibility | 30% | Passed SIGN + VERIFY rules / total SIGN + VERIFY rules |
-| Overall | 30% | All passed rules (including POLICY + SUPPLY) / total rules |
-
-Convert the weighted percentages to labels:
-
-| Percentage | Label |
-|------------|-------|
-| 80–100% | `High` |
-| 50–79% | `Medium` |
-| 0–49% | `Low` |
-
-Store `overall_confidence`/`overall_details`,
-`detection_confidence`/`detection_details`, and
-`compatibility_confidence`/`compatibility_details`.
+Compute confidence scores using the weights, percentage-to-label conversion,
+and storage instructions from
+[shared/knowledge-base/gap-detection-rules.md](../../../shared/knowledge-base/gap-detection-rules.md)
+(Confidence Scoring section).
 
 ### Step 8 — Generate Blueprint Data
 
@@ -346,38 +302,14 @@ for OIDC. For Keycloak-based setups, include a token acquisition step.
 
 **Mode Selection: TUF Mode vs Explicit URL Mode**
 
-Choose which mode to generate based on existing configuration, TUF availability, and user preference.
+Follow the priority order, decision logic, and user query detection in
+[shared/knowledge-base/mode-selection.md](../../../shared/knowledge-base/mode-selection.md).
+Set `{{ci_platform}}` to `Tekton Pipelines` and retain the Tekton-specific
+pipeline snippets below.
 
-**Priority order (highest to lowest):**
-
-| Priority | Condition | Mode | Reason |
-|----------|-----------|------|--------|
-| 1 | User explicitly asks for `--use-signing-config=false` or "explicit URLs" | **Explicit URL Mode** | Honor user override request |
-| 2 | Existing pipelines use TUF mode (`cosign initialize` detected) | **TUF Mode** | Preserve current configuration |
-| 3 | Existing pipelines use Explicit URL mode (`--use-signing-config=false` detected) | **Explicit URL Mode** | Preserve current configuration |
-| 4 | Tekton Chains handles signing | **Chains Mode** | Preserve automatic signing |
-| 5 | No existing integration + TUF endpoint detected | **TUF Mode (Recommended)** | Greenfield - use best practice |
-| 6 | No existing integration + TUF NOT detected | **Explicit URL Mode** | TUF unavailable, fallback required |
-
-**Decision Logic:**
-
-1. Check if user explicitly requested explicit URL mode in their query
-   - If yes → **Use Explicit URL Mode** (override everything)
-2. Check `current_mode` from Step 3 pipeline scanning:
-   - If `TUF` → **Use TUF Mode** (preserve existing)
-   - If `Explicit URLs` → **Use Explicit URL Mode** (preserve existing)
-   - If `Chains` → **Use Chains Mode** (preserve existing)
-   - If `Unknown` or `None` → Continue to step 3
-3. Check if `tuf_url` was discovered in Step 5:
-   - If yes → **Use TUF Mode** (greenfield recommendation)
-   - If no → **Use Explicit URL Mode** (fallback)
-
-**Mode Recommendation Output:**
-
-Use the shared [signing-mode blueprint section](../../../shared/knowledge-base/signing-mode-blueprint.md)
-for the mode comparison, placeholders, and recommendation wording. Set
-`{{ci_platform}}` to `Tekton Pipelines` and retain the Tekton-specific pipeline
-snippets below.
+**Tekton-specific addition:** Insert Tekton Chains at priority 4 (between
+rows 3 and 4 of the shared table). If `current_mode` from Step 3 is `Chains`,
+preserve automatic signing via Chains Mode.
 
 ---
 
