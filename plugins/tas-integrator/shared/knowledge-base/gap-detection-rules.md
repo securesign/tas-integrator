@@ -325,3 +325,15 @@ The scanner computes confidence scores based on rule evaluation:
 | Detection | 40% | Ratio of passed INFRA + OIDC rules to total |
 | Compatibility | 30% | Ratio of passed SIGN + VERIFY rules to total |
 | Overall | 30% | Ratio of all passed rules (including POLICY + SUPPLY) |
+
+Convert the weighted percentages to labels:
+
+| Percentage | Label |
+|------------|-------|
+| 80–100% | `High` |
+| 50–79% | `Medium` |
+| 0–49% | `Low` |
+
+Store `overall_confidence`/`overall_details`,
+`detection_confidence`/`detection_details`, and
+`compatibility_confidence`/`compatibility_details`.
